@@ -2,6 +2,27 @@
 
 Inferido dos payloads reais coletados pela ferramenta (`exports/samples/`, sessão demo com Sniper, modo Playing) mais os blocos de spectator documentados em `01` e `07`. Tipos usam a notação Rust da ferramenta (`u32`, `i32`, `bool`, `String`, `Option<…>`); entre parênteses o tipo JSON observado.
 
+## Processamento e persistência
+
+O collector recebe o `POST` JSON do Dota 2 e executa o pipeline:
+
+```text
+POST → parse_payload → RawGameState → normalize → Frame/GameState → SQLite
+```
+
+Cada frame aceito é persistido em três formas:
+
+| Campo SQLite | Conteúdo |
+|---|---|
+| `payload` | JSON bruto exatamente como recebido |
+| `normalized_payload` | Modelo Rust serializado após o parsing |
+| `payload_kind` | `playing`, `spectating`, `post_game` ou `unknown` |
+
+Campos que ainda não possuem um tipo Rust dedicado não são descartados: ficam
+no JSON bruto e nos mapas `extra`, permitindo reprocessamento quando o modelo
+for ampliado. As migrações ficam em `crates/store/migrations` e são
+incrementais.
+
 ## Convenções que valem para tudo
 
 | Convenção | Significado |
@@ -147,11 +168,19 @@ Inferido dos payloads reais coletados pela ferramenta (`exports/samples/`, sess�
 | `match_id` | `String` | Id da partida (espelho). |
 | demais | variado | Metadados de torneio (nome, tier, região, times, séries) quando em lobby de liga. |
 
-## draft (lado → `playerN` → valor)
+## draft (wire format e modelo normalizado)
 
 | Campo | Tipo | Descrição |
 |---|---|---|
-| valor | variado | Picks/bans do draft (só torneio); preservado sem tipagem fixa. |
+| `activeteam` | `i32` | Time ativo no draft. |
+| `pick` | `bool` | Indica se a etapa atual é pick. |
+| `activeteam_time_remaining` | `i32` | Tempo restante do time ativo. |
+| `radiant_bonus_time` / `dire_bonus_time` | `i32` | Tempo bônus por lado. |
+| `team2` / `team3` | objeto | Times do draft; `home_team`, picks e bans. |
+| `pickN_id` + `pickN_class` | `i32` + `String` | Normalizados para `picks[]`. |
+| `banN_id` + `banN_class` | `i32` + `String` | Normalizados para `bans[]`. |
+
+Campos adicionais permanecem em `extra`.
 
 ## wearables (`wearableN → u32`)
 
